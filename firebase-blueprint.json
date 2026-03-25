@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user information and roles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID from Firebase Auth." },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "ngo", "company", "public"] },
+        "organization": { "type": "string" },
+        "bio": { "type": "string" },
+        "photoURL": { "type": "string", "format": "url" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Represents an SDG project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "organization": { "type": "string" },
+        "sdgGoals": { "type": "array", "items": { "type": "integer" } },
+        "status": { "type": "string", "enum": ["active", "completed", "on-hold"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "kpis": { "type": "array", "items": { "$ref": "KPI" } },
+        "supporters": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "ownerId", "ownerName", "organization", "sdgGoals", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "KPI": {
+      "title": "KPI",
+      "description": "Key Performance Indicator for a project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "target": { "type": "number" },
+        "current": { "type": "number" },
+        "unit": { "type": "string" }
+      },
+      "required": ["id", "name", "target", "current", "unit"]
+    },
+    "ProgressUpdate": {
+      "title": "Progress Update",
+      "description": "A single progress update for a project KPI.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "kpiId": { "type": "string" },
+        "value": { "type": "number" },
+        "comment": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "kpiId", "value", "updatedBy", "updatedByName", "timestamp"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "type", "read", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "UserProfile", "description": "User profiles." },
+    "/projects/{projectId}": { "schema": "Project", "description": "SDG projects." },
+    "/projects/{projectId}/updates/{updateId}": { "schema": "ProgressUpdate", "description": "Progress updates for a project." },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "User notifications." }
+  }
+}

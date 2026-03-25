@@ -1,0 +1,162 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (required)
+    //   - role: string (required, enum: admin, ngo, company, public)
+    //   - organization: string (optional)
+    //   - bio: string (optional)
+    //   - photoURL: string (optional)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: projects
+    // Document ID: {projectId}
+    // Fields:
+    //   - id: string (required)
+    //   - title: string (required)
+    //   - description: string (required)
+    //   - ownerId: string (required)
+    //   - ownerName: string (required)
+    //   - organization: string (required)
+    //   - sdgGoals: list (required, items: int)
+    //   - status: string (required, enum: active, completed, on-hold)
+    //   - visibility: string (required, enum: public, private)
+    //   - kpis: list (required, items: map)
+    //   - supporters: list (required, items: string)
+    //   - createdAt: string (required, ISO 8601)
+    //   - updatedAt: string (required, ISO 8601)
+    //
+    // Collection: projects/{projectId}/updates
+    // Document ID: {updateId}
+    // Fields:
+    //   - id: string (required)
+    //   - projectId: string (required)
+    //   - kpiId: string (required)
+    //   - value: number (required)
+    //   - comment: string (required)
+    //   - updatedBy: string (required)
+    //   - updatedByName: string (required)
+    //   - timestamp: string (required, ISO 8601)
+    //
+    // Collection: notifications
+    // Document ID: {notificationId}
+    // Fields:
+    //   - id: string (required)
+    //   - userId: string (required)
+    //   - title: string (required)
+    //   - message: string (required)
+    //   - type: string (required, enum: info, success, warning, error)
+    //   - read: bool (required)
+    //   - timestamp: string (required, ISO 8601)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "sinthugodson1@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.role in ['admin', 'ngo', 'company', 'public'] &&
+             isValidEmail(data.email) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['title', 'description', 'ownerId', 'ownerName', 'organization', 'sdgGoals', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+             data.ownerId == request.auth.uid &&
+             data.sdgGoals is list &&
+             data.status in ['active', 'completed', 'on-hold'] &&
+             data.visibility in ['public', 'private'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow read: if resource.data.visibility == 'public' || isOwner(resource.data.ownerId) || (isAuthenticated() && request.auth.uid in resource.data.supporters) || isAdmin();
+      allow create: if isAuthenticated() && isValidProject(request.resource.data);
+      allow update: if isAuthenticated() && (
+        // Owner can update everything except ownerId and createdAt
+        (isDocOwner() && isValidProject(request.resource.data) && request.resource.data.ownerId == resource.data.ownerId && request.resource.data.createdAt == resource.data.createdAt) ||
+        // Others can only update supporters list
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['supporters'])) ||
+        isAdmin()
+      );
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /updates/{updateId} {
+      allow read: if isAuthenticated() && (
+        get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.visibility == 'public' ||
+        get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.ownerId == request.auth.uid ||
+        request.auth.uid in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.supporters ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        get(/databases/$(database)/documents/projects/$(request.resource.data.projectId)).data.ownerId == request.auth.uid ||
+        isAdmin()
+      ) &&
+        request.resource.data.keys().hasAll(['projectId', 'kpiId', 'value', 'comment', 'updatedBy', 'updatedByName', 'timestamp']) &&
+        isValidTimestamp(request.resource.data.timestamp);
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isAdmin() || isAuthenticated(); // Allow system or auth users to create notifications
+      allow update: if isOwner(resource.data.userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(resource.data.userId);
+    }
+  }
+}

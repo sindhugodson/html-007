@@ -1,0 +1,5 @@
+{
+  "name": "SDG Collaborative Monitor",
+  "description": "A comprehensive platform for NGOs, companies, and governments to collaborate, track, and report on Sustainable Development Goals (SDGs) with real-time analytics and transparency.",
+  "requestFramePermissions": ["geolocation"]
+}
